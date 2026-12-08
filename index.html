@@ -17,22 +17,25 @@
     .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
     button { background: #FFFFFF; color: #000000; border: 2px solid #000000; padding: 8px 12px; font-size: 15px; font-weight: 800; cursor: pointer; text-transform: uppercase; }
     button.primary { background: #000000; color: #FFFFFF; }
-    input[type="text"], input[type="file"] { border: 2px solid #000000; padding: 8px 10px; font-size: 15px; background: #FFFFFF; color: #000000; }
+    input[type="text"], input[type="file"] { border: 2px solid #000000; padding: 8px 10px; font-size: 15px; background: #FFFFFF; color: #000000; max-width: 100%; }
 
     .view { display: none; }
     .view.active { display: block; }
 
-    .home-grid { display: grid; grid-template-columns: 1.35fr 1fr; gap: 14px; }
+    .home-grid { display: grid; grid-template-columns: 1.25fr 1fr; gap: 14px; }
     @media (max-width: 760px) { .home-grid { grid-template-columns: 1fr; } }
+    .stack { display: flex; flex-direction: column; gap: 14px; }
     .panel { border: 3px solid #000000; padding: 12px; background: #FFFFFF; }
     .panel-title { font-size: 18px; font-weight: 900; text-transform: uppercase; border-bottom: 2px solid #000000; padding-bottom: 6px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
-    .add-row { display: flex; gap: 6px; margin-bottom: 10px; }
-    .add-row input { flex: 1; }
+    .add-row { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+    .add-row input { flex: 1; min-width: 160px; }
     ul { list-style: none; }
     li.task-item { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #000000; padding: 9px 4px; gap: 8px; }
     .task-label { font-size: 17px; font-weight: 700; cursor: pointer; flex: 1; }
     .task-label.done { text-decoration: line-through; text-decoration-thickness: 3px; opacity: 0.65; }
     .mini-btn { padding: 5px 9px; font-size: 13px; }
+    .photo-preview-box { border: 2px solid #000000; margin-top: 8px; padding: 6px; text-align: center; }
+    .photo-preview-box img { max-width: 100%; max-height: 160px; display: inline-block; }
 
     .music-screen { background: #000000; color: #FFFFFF; border: 4px solid #000000; padding: 24px; min-height: 76vh; display: flex; flex-direction: column; justify-content: space-between; }
     .music-top { display: flex; justify-content: space-between; font-size: 14px; font-weight: 800; border-bottom: 2px solid #FFFFFF; padding-bottom: 8px; }
@@ -86,17 +89,35 @@
         <ul id="homeTaskList"></ul>
       </div>
 
-      <div class="panel">
-        <div class="panel-title"><span>Phone Music &amp; Home Status</span></div>
-        <p style="font-size:16px; font-weight:800; margin-bottom:6px;">TRACK: <span id="homeTrack">NONE</span></p>
-        <p style="font-size:15px; margin-bottom:12px;">ARTIST: <span id="homeArtist">--</span></p>
-        <div class="add-row">
-          <input id="manualSongInput" type="text" placeholder="Song - Artist" />
-          <button onclick="pushManualTrack()">Update</button>
+      <div class="stack">
+        <div class="panel">
+          <div class="panel-title"><span>Home Wi-Fi &amp; Phone Music</span></div>
+          <div class="add-row">
+            <button class="primary" onclick="setHomeWifiStatus(true)">I'm on Home Wi-Fi</button>
+            <button onclick="setHomeWifiStatus(false)">Mark Away</button>
+          </div>
+          <p style="font-size:15px; font-weight:800; margin-bottom:4px;">TRACK: <span id="homeTrack">NONE</span></p>
+          <p style="font-size:14px; margin-bottom:10px;">ARTIST: <span id="homeArtist">--</span></p>
+          <div class="add-row">
+            <input id="manualSongInput" type="text" placeholder="Song - Artist" />
+            <button onclick="pushManualTrack()">Update</button>
+          </div>
         </div>
-        <p style="font-size:13px; border-top:1px solid #000; padding-top:8px;">
-          When your iPhone connects to Home Wi-Fi and updates the active song, Kindle knows you're home and can enter Music Mode.
-        </p>
+
+        <div class="panel">
+          <div class="panel-title"><span>Screensaver / Photo Frame</span></div>
+          <p style="font-size:13px; margin-bottom:8px;">Pick a photo on your phone to auto-optimize &amp; dither for the Kindle screen:</p>
+          <div class="add-row">
+            <input id="homePhotoInput" type="file" accept="image/*" onchange="handlePhotoUpload(event)" />
+          </div>
+          <div class="add-row">
+            <button onclick="cyclePhoto()">Next Photo</button>
+            <button onclick="switchMode('school')">Open Full Frame</button>
+          </div>
+          <div class="photo-preview-box">
+            <img id="homePhotoPreview" src="" alt="Screensaver preview" />
+          </div>
+        </div>
       </div>
     </div>
   </section>
@@ -163,7 +184,6 @@
   </section>
 
   <script>
-    // 1. Clock & Date (runs immediately without external dependencies)
     function tickClock() {
       const now = new Date();
       document.getElementById("clock").innerText = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -172,7 +192,6 @@
     tickClock();
     setInterval(tickClock, 1000);
 
-    // 2. Internet Status Indicator
     async function checkInternet() {
       const badge = document.getElementById("netBadge");
       if (!navigator.onLine) {
@@ -194,7 +213,6 @@
     window.addEventListener("online", checkInternet);
     window.addEventListener("offline", checkInternet);
 
-    // 3. Weather (Temperature, Humidity, Chance of Rain)
     async function loadWeather() {
       const el = document.getElementById("weatherStr");
       try {
@@ -215,12 +233,10 @@
     loadWeather();
     setInterval(loadWeather, 600000);
 
-    // 4. Local UI + Fallback Task/Mode Controls (overridden by Firebase when configured)
     let localTasks = [];
-    let currentMode = "home";
+    let currentNowPlaying = { homeWifi: false, title: "NONE", artist: "--" };
 
     window.switchMode = (mode) => {
-      currentMode = mode;
       applyModeUI(mode);
       if (window.__fbSetMode) window.__fbSetMode(mode);
     };
@@ -288,9 +304,14 @@
       return str.replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
     }
 
-    // 5. Music Mode Lyrics & Home Wi-Fi Display
     let lyricsLines = ["PLAY MUSIC ON YOUR PHONE", "CONNECT TO HOME WI-FI", "LYRICS SYNC AT SLOW E-INK FPS"];
     let lyricIdx = 0;
+
+    window.setHomeWifiStatus = (isHome) => {
+      const next = { ...currentNowPlaying, homeWifi: Boolean(isHome), updatedAt: Date.now() };
+      applyNowPlaying(next);
+      if (window.__fbSetNowPlaying) window.__fbSetNowPlaying(next);
+    };
 
     window.pushManualTrack = () => {
       const raw = document.getElementById("manualSongInput").value.trim();
@@ -298,22 +319,24 @@
       const parts = raw.split("-");
       const title = (parts[0] || raw).trim();
       const artist = (parts[1] || "Phone Audio").trim();
-      applyNowPlaying({ title, artist, homeWifi: true });
-      if (window.__fbSetNowPlaying) window.__fbSetNowPlaying({ title, artist, homeWifi: true, updatedAt: Date.now() });
+      const next = { title, artist, homeWifi: true, updatedAt: Date.now() };
+      applyNowPlaying(next);
+      if (window.__fbSetNowPlaying) window.__fbSetNowPlaying(next);
       fetchLyrics(title, artist);
     };
 
     function applyNowPlaying(val) {
-      const isHome = Boolean(val && val.homeWifi);
+      currentNowPlaying = { ...currentNowPlaying, ...val };
+      const isHome = Boolean(currentNowPlaying.homeWifi);
       const badge = document.getElementById("homeBadge");
       badge.innerText = isHome ? "HOME WI-FI: CONNECTED" : "HOME WI-FI: AWAY";
       badge.className = isHome ? "badge active" : "badge";
       document.getElementById("musicHomeStatus").innerText = isHome ? "HOME WI-FI: CONNECTED (HOME)" : "HOME WI-FI: AWAY";
-      if (val && val.title) {
-        document.getElementById("homeTrack").innerText = val.title;
-        document.getElementById("homeArtist").innerText = val.artist || "--";
-        document.getElementById("musicTitle").innerText = val.title.toUpperCase();
-        document.getElementById("musicArtist").innerText = (val.artist || "--").toUpperCase();
+      if (currentNowPlaying.title) {
+        document.getElementById("homeTrack").innerText = currentNowPlaying.title;
+        document.getElementById("homeArtist").innerText = currentNowPlaying.artist || "--";
+        document.getElementById("musicTitle").innerText = String(currentNowPlaying.title).toUpperCase();
+        document.getElementById("musicArtist").innerText = String(currentNowPlaying.artist || "--").toUpperCase();
       }
     }
 
@@ -353,7 +376,6 @@
       }
     }, 3500);
 
-    // 6. Study Stopwatch
     let elapsedSec = 0;
     let swTimer = null;
     function renderStopwatch() {
@@ -366,7 +388,6 @@
     window.pauseStopwatch = () => { clearInterval(swTimer); swTimer = null; };
     window.resetStopwatch = () => { window.pauseStopwatch(); elapsedSec = 0; renderStopwatch(); };
 
-    // 7. School Mode Auto-Dither Photo Frame
     let photos = [];
     let photoIndex = 0;
     window.handlePhotoUpload = (event) => {
@@ -440,6 +461,8 @@
     };
 
     function drawPhotoToCanvas(dataUrl) {
+      const preview = document.getElementById("homePhotoPreview");
+      if (preview) preview.src = dataUrl;
       const canvas = document.getElementById("schoolCanvas");
       const ctx = canvas.getContext("2d");
       const img = new Image();
@@ -463,7 +486,6 @@
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
     import { getDatabase, ref, push, onValue, update, remove, set } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js";
 
-    // Fill all values if using Firebase cloud sync; leave as-is to run locally first
     const firebaseConfig = {
       apiKey: "",
       authDomain: "",
