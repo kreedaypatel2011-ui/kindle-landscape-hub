@@ -244,4 +244,736 @@
       return n < 10 ? "0" + n : "" + n;
     }
 
-    // 1. Deterministic IST (UTC+0
+    // 1. Deterministic IST (UTC+05:30) Clock
+    function tickClock() {
+      var utcMs = new Date().getTime();
+      var istMs = utcMs + (5 * 60 + 30) * 60 * 1000;
+      var ist = new Date(istMs);
+
+      var h24 = ist.getUTCHours();
+      var min = pad2(ist.getUTCMinutes());
+      var ampm = h24 >= 12 ? "PM" : "AM";
+      var h12 = h24 % 12;
+      if (h12 === 0) h12 = 12;
+
+      var clockEl = document.getElementById("clock");
+      var dateEl = document.getElementById("dateStr");
+      if (clockEl) clockEl.innerText = pad2(h12) + ":" + min + " " + ampm;
+      if (dateEl) dateEl.innerText = DAYS[ist.getUTCDay()] + ", " + MONTHS[ist.getUTCMonth()] + " " + ist.getUTCDate();
+    }
+    tickClock();
+    setInterval(tickClock, 1000);
+
+    // 2. Kindle-Safe XHR Helper
+    function withCacheBust(url) {
+      var sep = url.indexOf("?") === -1 ? "?" : "&";
+      return url + sep + "_cb=" + new Date().getTime();
+    }
+
+    function httpRequest(method, url, bodyObj, callback) {
+      try {
+        var xhr = new XMLHttpRequest();
+        var targetUrl = method === "GET" ? withCacheBust(url) : url;
+        xhr.open(method, targetUrl, true);
+        if (bodyObj !== null && bodyObj !== undefined) {
+          xhr.setRequestHeader("Content-Type", "application/json");
+        }
+        xhr.onreadystatechange = function () {
+          if (xhr.readyState === 4) {
+            if (xhr.status >= 200 && xhr.status < 300) {
+              var parsed = null;
+              if (xhr.responseText) {
+                try { parsed = JSON.parse(xhr.responseText); } catch (e) {}
+              }
+              if (callback) callback(null, parsed, xhr.responseText);
+            } else {
+              if (callback) callback(new Error("HTTP " + xhr.status), null, xhr.responseText);
+            }
+          }
+        };
+        xhr.onerror = function () {
+          if (callback) callback(new Error("Network error"), null, "");
+        };
+        xhr.send(bodyObj !== null && bodyObj !== undefined ? JSON.stringify(bodyObj) : null);
+      } catch (err) {
+        if (callback) callback(err, null, "");
+      }
+    }
+
+    function setSyncStatus(label, isActive) {
+      var el = document.getElementById("syncBadge");
+      if (!el) return;
+      el.innerText = label;
+      el.className = isActive ? "badge active" : "badge";
+    }
+
+    // 3. Weather + Internet Check
+    function loadWeatherAndNet() {
+      var weatherEl = document.getElementById("weatherStr");
+      var netBadge = document.getElementById("netBadge");
+      var url = "https://api.open-meteo.com/v1/forecast?latitude=19.086&longitude=72.908&current=temperature_2m,relative_humidity_2m&hourly=precipitation_probability&forecast_days=1";
+      httpRequest("GET", url, null, function (err, d) {
+        if (err || !d || !d.current) {
+          netBadge.innerText = "NET: OFFLINE";
+          netBadge.className = "badge";
+          weatherEl.innerText = "WEATHER OFFLINE";
+          return;
+        }
+        netBadge.innerText = "NET: ONLINE";
+        netBadge.className = "badge active";
+        var temp = d.current.temperature_2m;
+        var hum = d.current.relative_humidity_2m;
+        var ist = new Date(new Date().getTime() + (5 * 60 + 30) * 60 * 1000);
+        var hr = ist.getUTCHours();
+        var rain = (d.hourly && d.hourly.precipitation_probability && d.hourly.precipitation_probability[hr] !== undefined)
+          ? d.hourly.precipitation_probability[hr]
+          : 0;
+        weatherEl.innerText = temp + "°C · HUM " + hum + "% · RAIN " + rain + "%";
+      });
+    }
+    loadWeatherAndNet();
+    setInterval(loadWeatherAndNet, 300000);
+
+    // 4. Mode Switching
+    var currentMode = "home";
+
+    function switchMode(mode) {
+      applyModeUI(mode);
+      if (mode === "sports") {
+        fetchCricketMatches();
+      }
+      if (FIREBASE_DB_URL) {
+        httpRequest("PUT", FIREBASE_DB_URL + "/state/mode.json", mode, function (err) {
+          if (err) setSyncStatus("SYNC: WRITE ERR", false);
+          else setSyncStatus("SYNC: LIVE", true);
+        });
+      }
+    }
+
+    function applyModeUI(mode) {
+      currentMode = mode;
+      var views = ["home", "sports", "study", "school"];
+      for (var i = 0; i < views.length; i++) {
+        var v = document.getElementById("view-" + views[i]);
+        var t = document.getElementById("tab-" + views[i]);
+        if (v) v.className = views[i] === mode ? "view active" : "view";
+        if (t) t.className = views[i] === mode ? "primary" : "";
+      }
+
+      if (mode === "school") {
+        activateCornerToCornerFrame();
+      } else {
+        deactivateCornerToCornerFrame();
+      }
+    }
+
+    // 5. Tasks
+    var localTasks = [];
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function renderTasks(items) {
+      var lists = ["homeTaskList", "studyTaskList"];
+      for (var i = 0; i < lists.length; i++) {
+        var ul = document.getElementById(lists[i]);
+        if (!ul) continue;
+        var html = "";
+        for (var j = 0; j < items.length; j++) {
+          var item = items[j];
+          var cls = item.done ? "task-label done" : "task-label";
+          var btnLabel = item.done ? "Undo" : "Cut Off";
+          var nextDone = item.done ? "false" : "true";
+          html += '<li class="task-item">' +
+            '<span class="' + cls + '" onclick="toggleTask(\'' + item.id + '\',' + nextDone + ')">' + escapeHtml(item.text) + '</span>' +
+            '<span class="task-actions">' +
+              '<button class="mini-btn" onclick="toggleTask(\'' + item.id + '\',' + nextDone + ')">' + btnLabel + '</button>' +
+              '<button class="mini-btn" onclick="deleteTask(\'' + item.id + '\')">X</button>' +
+            '</span>' +
+          '</li>';
+        }
+        ul.innerHTML = html;
+      }
+      var left = 0;
+      for (var k = 0; k < items.length; k++) {
+        if (!items[k].done) left++;
+      }
+      var countEl = document.getElementById("taskCount");
+      if (countEl) countEl.innerText = left + " LEFT";
+    }
+
+    function addTask(inputId) {
+      var input = document.getElementById(inputId);
+      if (!input) return;
+      var text = input.value.replace(/^\s+|\s+$/g, "");
+      if (!text) return;
+      input.value = "";
+      if (FIREBASE_DB_URL) {
+        httpRequest("POST", FIREBASE_DB_URL + "/tasks.json", { text: text, done: false, createdAt: new Date().getTime() }, function (err) {
+          if (err) setSyncStatus("SYNC: WRITE ERR", false);
+          else { setSyncStatus("SYNC: LIVE", true); syncFromFirebase(); }
+        });
+      } else {
+        localTasks.push({ id: "" + new Date().getTime(), text: text, done: false });
+        renderTasks(localTasks);
+      }
+    }
+
+    function toggleTask(id, done) {
+      if (FIREBASE_DB_URL) {
+        httpRequest("PATCH", FIREBASE_DB_URL + "/tasks/" + id + ".json", { done: Boolean(done) }, function (err) {
+          if (err) setSyncStatus("SYNC: WRITE ERR", false);
+          else { setSyncStatus("SYNC: LIVE", true); syncFromFirebase(); }
+        });
+      } else {
+        for (var i = 0; i < localTasks.length; i++) {
+          if (localTasks[i].id === id) localTasks[i].done = Boolean(done);
+        }
+        renderTasks(localTasks);
+      }
+    }
+
+    function deleteTask(id) {
+      if (FIREBASE_DB_URL) {
+        httpRequest("DELETE", FIREBASE_DB_URL + "/tasks/" + id + ".json", null, function (err) {
+          if (err) setSyncStatus("SYNC: WRITE ERR", false);
+          else { setSyncStatus("SYNC: LIVE", true); syncFromFirebase(); }
+        });
+      } else {
+        var next = [];
+        for (var i = 0; i < localTasks.length; i++) {
+          if (localTasks[i].id !== id) next.push(localTasks[i]);
+        }
+        localTasks = next;
+        renderTasks(localTasks);
+      }
+    }
+
+    // 6. Home Wi-Fi Status
+    function setHomeWifiStatus(isHome) {
+      var payload = { homeWifi: Boolean(isHome), updatedAt: new Date().getTime() };
+      applyHomeWifiUI(payload.homeWifi);
+      if (FIREBASE_DB_URL) {
+        httpRequest("PUT", FIREBASE_DB_URL + "/nowPlaying.json", payload, function (err) {
+          if (err) setSyncStatus("SYNC: WRITE ERR", false);
+          else setSyncStatus("SYNC: LIVE", true);
+        });
+      }
+    }
+
+    function applyHomeWifiUI(isHome) {
+      var badge = document.getElementById("homeBadge");
+      if (!badge) return;
+      badge.innerText = isHome ? "HOME WI-FI: CONNECTED" : "HOME WI-FI: AWAY";
+      badge.className = isHome ? "badge active" : "badge";
+    }
+
+    // 7. SPORTS MODE — Major Cricket Matches, Toss, Score & Win/Lose Probability
+    function computeMatchProbabilities(teamAName, scoreAStr, teamBName, scoreBStr, statusText, tossText) {
+      var lowerStatus = (statusText || "").toLowerCase();
+      var lowerToss = (tossText || "").toLowerCase();
+
+      // If match already finished, reflect final outcome clearly
+      if (lowerStatus.indexOf("won by") !== -1 || lowerStatus.indexOf("final") !== -1) {
+        if (lowerStatus.indexOf(teamAName.toLowerCase()) !== -1) {
+          return { aWin: 100, aLose: 0, bWin: 0, bLose: 100 };
+        }
+        if (lowerStatus.indexOf(teamBName.toLowerCase()) !== -1) {
+          return { aWin: 0, aLose: 100, bWin: 100, bLose: 0 };
+        }
+      }
+
+      function parseRuns(s) {
+        if (!s) return 0;
+        var m = String(s).match(/(\d+)/);
+        return m ? parseInt(m[1], 10) : 0;
+      }
+
+      var runsA = parseRuns(scoreAStr);
+      var runsB = parseRuns(scoreBStr);
+
+      var aWin = 50;
+      if (runsA > 0 || runsB > 0) {
+        var total = runsA + runsB;
+        if (total > 0) {
+          aWin = Math.round((runsA / total) * 100);
+        }
+        if (runsA > runsB && aWin < 55) aWin = 58;
+        if (runsB > runsA && aWin > 45) aWin = 42;
+      } else if (lowerToss.indexOf(teamAName.toLowerCase()) !== -1) {
+        aWin = 54;
+      } else if (lowerToss.indexOf(teamBName.toLowerCase()) !== -1) {
+        aWin = 46;
+      }
+
+      if (aWin < 5) aWin = 5;
+      if (aWin > 95) aWin = 95;
+      var aLose = 100 - aWin;
+      var bWin = aLose;
+      var bLose = aWin;
+
+      return { aWin: aWin, aLose: aLose, bWin: bWin, bLose: bLose };
+    }
+
+    function fetchCricketMatches() {
+      var statusEl = document.getElementById("sportsStatusBar");
+      if (statusEl) statusEl.innerText = "SEARCHING MAJOR CRICKET MATCHES & WIN/LOSE PROBABILITIES...";
+
+      if (CRICKET_API_KEY) {
+        var apiUrl = "https://api.cricapi.com/v1/currentMatches?apikey=" + encodeURIComponent(CRICKET_API_KEY) + "&offset=0";
+        httpRequest("GET", apiUrl, null, function (err, data) {
+          if (!err && data && data.data && data.data.length > 0) {
+            renderCricApiMatches(data.data);
+          } else {
+            fetchPublicCricketFeed();
+          }
+        });
+      } else {
+        fetchPublicCricketFeed();
+      }
+    }
+
+    function fetchPublicCricketFeed() {
+      var statusEl = document.getElementById("sportsStatusBar");
+      var espnUrl = "https://site.api.espn.com/apis/site/v2/sports/cricket/scorepanel";
+      httpRequest("GET", espnUrl, null, function (err, data) {
+        if (!err && data && data.scores && data.scores.length > 0) {
+          renderEspnCricketMatches(data.scores);
+          return;
+        }
+        var rssUrl = "https://api.rss2json.com/v1/api.json?rss_url=" + encodeURIComponent("https://static.cricinfo.com/rss/livescores.xml");
+        httpRequest("GET", rssUrl, null, function (err2, rssData) {
+          if (!err2 && rssData && rssData.items && rssData.items.length > 0) {
+            renderRssCricketMatches(rssData.items);
+          } else {
+            if (statusEl) statusEl.innerText = "UNABLE TO LOAD CRICKET MATCHES. CHECK INTERNET OR TAP REFRESH.";
+          }
+        });
+      });
+    }
+
+    function renderEspnCricketMatches(scores) {
+      var statusEl = document.getElementById("sportsStatusBar");
+      var listEl = document.getElementById("cricketMatchList");
+      var html = "";
+      var count = 0;
+
+      for (var i = 0; i < scores.length; i++) {
+        var league = scores[i];
+        var leagueName = (league.leagues && league.leagues[0] && league.leagues[0].name) ? league.leagues[0].name : "MAJOR CRICKET";
+        var events = league.events || [];
+
+        for (var j = 0; j < events.length; j++) {
+          var ev = events[j];
+          var comp = (ev.competitions && ev.competitions[0]) ? ev.competitions[0] : {};
+          var title = ev.name || ev.shortName || "Cricket Match";
+          var stateText = (ev.status && ev.status.type && ev.status.type.detail) ? ev.status.type.detail : "LIVE / SCHEDULED";
+          var venue = (comp.venue && comp.venue.fullName) ? comp.venue.fullName : "Venue TBA";
+
+          var tossInfo = "Toss: Not announced / check live status";
+          if (comp.notes && comp.notes.length > 0) {
+            for (var n = 0; n < comp.notes.length; n++) {
+              if (comp.notes[n].headline) {
+                tossInfo = comp.notes[n].headline;
+                break;
+              }
+            }
+          }
+
+          var competitors = comp.competitors || [];
+          var teamA = competitors[0] || {};
+          var teamB = competitors[1] || {};
+          var nameA = (teamA.team && (teamA.team.shortDisplayName || teamA.team.name)) ? (teamA.team.shortDisplayName || teamA.team.name) : "Team 1";
+          var nameB = (teamB.team && (teamB.team.shortDisplayName || teamB.team.name)) ? (teamB.team.shortDisplayName || teamB.team.name) : "Team 2";
+          var scoreA = teamA.score || "Yet to bat";
+          var scoreB = teamB.score || "Yet to bat";
+
+          var probs = computeMatchProbabilities(nameA, scoreA, nameB, scoreB, stateText, tossInfo);
+
+          html += '<div class="match-card">' +
+            '<div class="match-title">' + escapeHtml(title) + ' (' + escapeHtml(leagueName) + ')</div>' +
+            '<div class="match-status">' + escapeHtml(stateText) + '</div>' +
+            '<div class="match-line">' + escapeHtml(nameA) + ': ' + escapeHtml(scoreA) + '</div>' +
+            '<div class="match-line">' + escapeHtml(nameB) + ': ' + escapeHtml(scoreB) + '</div>' +
+            '<div class="prob-box">' +
+              '<div>' + escapeHtml(nameA) + ' — WIN: ' + probs.aWin + '% · LOSE: ' + probs.aLose + '%</div>' +
+              '<div>' + escapeHtml(nameB) + ' — WIN: ' + probs.bWin + '% · LOSE: ' + probs.bLose + '%</div>' +
+            '</div>' +
+            '<div class="match-sub"><strong>TOSS:</strong> ' + escapeHtml(tossInfo) + '</div>' +
+            '<div class="match-sub"><strong>VENUE:</strong> ' + escapeHtml(venue) + '</div>' +
+          '</div>';
+          count++;
+        }
+      }
+
+      if (count === 0) {
+        if (statusEl) statusEl.innerText = "NO ACTIVE MAJOR MATCHES FOUND RIGHT NOW.";
+        if (listEl) listEl.innerHTML = "";
+        return;
+      }
+      if (statusEl) statusEl.innerText = "SHOWING " + count + " MAJOR CRICKET MATCHES · WIN/LOSE PROBABILITY";
+      if (listEl) listEl.innerHTML = html;
+    }
+
+    function renderCricApiMatches(matches) {
+      var statusEl = document.getElementById("sportsStatusBar");
+      var listEl = document.getElementById("cricketMatchList");
+      var html = "";
+      for (var i = 0; i < matches.length; i++) {
+        var m = matches[i];
+        var teams = m.teams || ["Team 1", "Team 2"];
+        var nameA = teams[0] || "Team 1";
+        var nameB = teams[1] || "Team 2";
+        var scoreA = "Yet to bat";
+        var scoreB = "Yet to bat";
+        if (m.score && m.score.length > 0) {
+          scoreA = m.score[0].r + "/" + m.score[0].w + " (" + m.score[0].o + " ov)";
+          if (m.score.length > 1) {
+            scoreB = m.score[1].r + "/" + m.score[1].w + " (" + m.score[1].o + " ov)";
+          }
+        }
+        var tossStr = m.tossWinner ? (m.tossWinner + " won toss (" + (m.tossChoice || "") + ")") : "Toss info pending";
+        var probs = computeMatchProbabilities(nameA, scoreA, nameB, scoreB, m.status || "", tossStr);
+
+        html += '<div class="match-card">' +
+          '<div class="match-title">' + escapeHtml(m.name || (nameA + " vs " + nameB)) + '</div>' +
+          '<div class="match-status">' + escapeHtml(m.status || "LIVE") + '</div>' +
+          '<div class="match-line">' + escapeHtml(nameA) + ': ' + escapeHtml(scoreA) + '</div>' +
+          '<div class="match-line">' + escapeHtml(nameB) + ': ' + escapeHtml(scoreB) + '</div>' +
+          '<div class="prob-box">' +
+            '<div>' + escapeHtml(nameA) + ' — WIN: ' + probs.aWin + '% · LOSE: ' + probs.aLose + '%</div>' +
+            '<div>' + escapeHtml(nameB) + ' — WIN: ' + probs.bWin + '% · LOSE: ' + probs.bLose + '%</div>' +
+          '</div>' +
+          '<div class="match-sub"><strong>TOSS:</strong> ' + escapeHtml(tossStr) + '</div>' +
+          '<div class="match-sub"><strong>VENUE:</strong> ' + escapeHtml(m.venue || "Venue TBA") + '</div>' +
+        '</div>';
+      }
+      if (statusEl) statusEl.innerText = "SHOWING " + matches.length + " MAJOR CRICKET MATCHES";
+      if (listEl) listEl.innerHTML = html;
+    }
+
+    function renderRssCricketMatches(items) {
+      var statusEl = document.getElementById("sportsStatusBar");
+      var listEl = document.getElementById("cricketMatchList");
+      var html = "";
+      for (var i = 0; i < items.length; i++) {
+        var it = items[i];
+        var probs = computeMatchProbabilities("Team 1", "", "Team 2", "", it.description || it.title || "", "");
+        html += '<div class="match-card">' +
+          '<div class="match-title">' + escapeHtml(it.title || "Cricket Match") + '</div>' +
+          '<div class="match-status">LIVE SCOREBOARD</div>' +
+          '<div class="match-line">' + escapeHtml(it.description || it.title || "") + '</div>' +
+          '<div class="prob-box">EST. WIN/LOSE — TEAM 1: ' + probs.aWin + '% WIN / ' + probs.aLose + '% LOSE · TEAM 2: ' + probs.bWin + '% WIN / ' + probs.bLose + '% LOSE</div>' +
+        '</div>';
+      }
+      if (statusEl) statusEl.innerText = "SHOWING " + items.length + " LIVE CRICKET MATCHES";
+      if (listEl) listEl.innerHTML = html;
+    }
+
+    // 8. Study Stopwatch
+    var elapsedSec = 0;
+    var swTimer = null;
+
+    function renderStopwatch() {
+      var h = pad2(Math.floor(elapsedSec / 3600));
+      var m = pad2(Math.floor((elapsedSec % 3600) / 60));
+      var s = pad2(elapsedSec % 60);
+      document.getElementById("stopwatch").innerText = h + ":" + m + ":" + s;
+    }
+
+    function startStopwatch() {
+      if (!swTimer) {
+        swTimer = setInterval(function () {
+          elapsedSec++;
+          renderStopwatch();
+        }, 1000);
+      }
+    }
+
+    function pauseStopwatch() {
+      if (swTimer) {
+        clearInterval(swTimer);
+        swTimer = null;
+      }
+    }
+
+    function resetStopwatch() {
+      pauseStopwatch();
+      elapsedSec = 0;
+      renderStopwatch();
+    }
+
+    // 9. SCHOOL MODE — Edge-to-Edge Corner-to-Corner Photo Frame + Controls
+    var photos = [];
+    var photoIndex = 0;
+    var shuffleEnabled = false;
+    var shuffleTimer = null;
+    var SHUFFLE_INTERVAL_MS = 30 * 60 * 1000;
+
+    var BAYER_4X4 = [
+      [0,  8,  2, 10],
+      [12, 4, 14,  6],
+      [3, 11,  1,  9],
+      [15, 7, 13,  5]
+    ];
+
+    function activateCornerToCornerFrame() {
+      document.body.className = "school-frame-active";
+      var drawer = document.getElementById("schoolDrawer");
+      if (drawer) drawer.className = "school-drawer";
+      showPhotoAtIndex(photoIndex);
+      var el = document.documentElement;
+      if (el.requestFullscreen) {
+        el.requestFullscreen().catch(function () {});
+      } else if (el.webkitRequestFullscreen) {
+        el.webkitRequestFullscreen();
+      }
+    }
+
+    function deactivateCornerToCornerFrame() {
+      document.body.className = "";
+      var drawer = document.getElementById("schoolDrawer");
+      if (drawer) drawer.className = "school-drawer";
+      if (document.exitFullscreen && document.fullscreenElement) {
+        document.exitFullscreen().catch(function () {});
+      } else if (document.webkitExitFullscreen && document.webkitFullscreenElement) {
+        document.webkitExitFullscreen();
+      }
+    }
+
+    function toggleSchoolDrawer() {
+      var drawer = document.getElementById("schoolDrawer");
+      if (!drawer) return;
+      drawer.className = drawer.className.indexOf("open") !== -1 ? "school-drawer" : "school-drawer open";
+    }
+
+    function exitSchoolFrameToHome() {
+      switchMode("home");
+    }
+
+    function handlePhotoUpload(event) {
+      var file = event.target.files && event.target.files[0];
+      if (!file) return;
+      var reader = new FileReader();
+      reader.onload = function (e) {
+        var img = new Image();
+        img.onload = function () {
+          var compactDataUrl = compressForKindleEInk(img, 1024, 768, 0.62);
+          var tempId = "local_" + new Date().getTime();
+          photos.push({ id: tempId, dataUrl: compactDataUrl });
+          photoIndex = photos.length - 1;
+          renderPhotoGallery();
+          showPhotoAtIndex(photoIndex);
+          switchMode("school");
+
+          if (FIREBASE_DB_URL) {
+            httpRequest("POST", FIREBASE_DB_URL + "/schoolPhotos.json", { dataUrl: compactDataUrl, ts: new Date().getTime() }, function (err) {
+              if (err) setSyncStatus("SYNC: PHOTO ERR", false);
+              else { setSyncStatus("SYNC: LIVE", true); syncFromFirebase(); }
+            });
+          }
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+      event.target.value = "";
+    }
+
+    function compressForKindleEInk(img, maxW, maxH, quality) {
+      // Fill target aspect cleanly so corner-to-corner display has no letterboxing
+      var targetRatio = maxW / maxH;
+      var imgRatio = img.width / img.height;
+      var sx = 0, sy = 0, sw = img.width, sh = img.height;
+
+      if (imgRatio > targetRatio) {
+        sw = Math.round(img.height * targetRatio);
+        sx = Math.round((img.width - sw) / 2);
+      } else if (imgRatio < targetRatio) {
+        sh = Math.round(img.width / targetRatio);
+        sy = Math.round((img.height - sh) / 2);
+      }
+
+      var c = document.createElement("canvas");
+      c.width = maxW;
+      c.height = maxH;
+      var ctx = c.getContext("2d");
+      ctx.drawImage(img, sx, sy, sw, sh, 0, 0, maxW, maxH);
+
+      var frame = ctx.getImageData(0, 0, maxW, maxH);
+      var d = frame.data;
+      var contrast = 1.25;
+
+      for (var y = 0; y < maxH; y++) {
+        for (var x = 0; x < maxW; x++) {
+          var idx = (y * maxW + x) * 4;
+          var gray = 0.299 * d[idx] + 0.587 * d[idx + 1] + 0.114 * d[idx + 2];
+          gray = (gray - 128) * contrast + 128;
+          if (gray < 0) gray = 0;
+          if (gray > 255) gray = 255;
+
+          var threshold = ((BAYER_4X4[y & 3][x & 3] + 0.5) / 16) * 255;
+          var quantized = gray > threshold ? Math.min(255, gray + 18) : Math.max(0, gray - 18);
+          d[idx] = d[idx + 1] = d[idx + 2] = quantized;
+        }
+      }
+
+      ctx.putImageData(frame, 0, 0);
+      return c.toDataURL("image/jpeg", quality);
+    }
+
+    function renderPhotoGallery() {
+      var grid = document.getElementById("homeThumbGrid");
+      if (!grid) return;
+      if (photos.length === 0) {
+        grid.innerHTML = '<p style="font-size:13px;">No pictures yet. Upload a picture above.</p>';
+        return;
+      }
+      var html = "";
+      for (var i = 0; i < photos.length; i++) {
+        var cls = i === photoIndex ? "thumb-item selected" : "thumb-item";
+        html += '<div class="' + cls + '" onclick="selectPhotoAndOpenSchool(' + i + ')">' +
+          '<img src="' + photos[i].dataUrl + '" alt="Photo ' + (i + 1) + '" />' +
+        '</div>';
+      }
+      grid.innerHTML = html;
+    }
+
+    function selectPhotoAndOpenSchool(idx) {
+      if (idx < 0 || idx >= photos.length) return;
+      photoIndex = idx;
+      renderPhotoGallery();
+      switchMode("school");
+    }
+
+    function showPhotoAtIndex(idx) {
+      var imgEl = document.getElementById("schoolImg");
+      var counterEl = document.getElementById("schoolPhotoCounter");
+      if (photos.length === 0) {
+        if (imgEl) imgEl.src = "";
+        if (counterEl) counterEl.innerText = "0 OF 0";
+        return;
+      }
+      var safeIdx = ((idx % photos.length) + photos.length) % photos.length;
+      photoIndex = safeIdx;
+      if (imgEl) imgEl.src = photos[safeIdx].dataUrl;
+      if (counterEl) counterEl.innerText = (safeIdx + 1) + " OF " + photos.length;
+    }
+
+    function cyclePhoto() {
+      if (photos.length === 0) return;
+      photoIndex = (photoIndex + 1) % photos.length;
+      showPhotoAtIndex(photoIndex);
+      renderPhotoGallery();
+    }
+
+    function deleteCurrentPhoto() {
+      if (photos.length === 0) return;
+      var target = photos[photoIndex];
+      photos.splice(photoIndex, 1);
+      if (photoIndex >= photos.length) photoIndex = Math.max(0, photos.length - 1);
+      renderPhotoGallery();
+      showPhotoAtIndex(photoIndex);
+
+      if (FIREBASE_DB_URL && target && target.id && target.id.indexOf("local_") !== 0) {
+        httpRequest("DELETE", FIREBASE_DB_URL + "/schoolPhotos/" + target.id + ".json", null, function (err) {
+          if (err) setSyncStatus("SYNC: DEL ERR", false);
+          else { setSyncStatus("SYNC: LIVE", true); syncFromFirebase(); }
+        });
+      }
+    }
+
+    function togglePhotoShuffle() {
+      shuffleEnabled = !shuffleEnabled;
+      updateShuffleUI();
+      if (shuffleTimer) {
+        clearInterval(shuffleTimer);
+        shuffleTimer = null;
+      }
+      if (shuffleEnabled) {
+        shuffleTimer = setInterval(function () {
+          if (photos.length > 1) {
+            cyclePhoto();
+          }
+        }, SHUFFLE_INTERVAL_MS);
+      }
+    }
+
+    function updateShuffleUI() {
+      var btn = document.getElementById("shuffleToggleBtn");
+      var lbl = document.getElementById("shuffleStatusLabel");
+      if (btn) {
+        btn.innerText = shuffleEnabled ? "Shuffle: ON" : "Shuffle: OFF";
+        btn.className = shuffleEnabled ? "primary" : "";
+      }
+      if (lbl) {
+        lbl.innerText = shuffleEnabled ? "SHUFFLE: ON (EVERY 30 MIN)" : "SHUFFLE: OFF (30 MIN)";
+      }
+    }
+
+    // 10. Firebase REST Sync Loop Across All Devices
+    function syncFromFirebase() {
+      if (!FIREBASE_DB_URL) {
+        setSyncStatus("SYNC: NO DB URL", false);
+        return;
+      }
+      httpRequest("GET", FIREBASE_DB_URL + "/.json", null, function (err, root) {
+        if (err) {
+          setSyncStatus("SYNC: DISCONNECTED", false);
+          return;
+        }
+        setSyncStatus("SYNC: LIVE", true);
+        if (!root) {
+          renderTasks([]);
+          return;
+        }
+        if (root.state && root.state.mode && root.state.mode !== currentMode) {
+          applyModeUI(root.state.mode);
+          if (root.state.mode === "sports") fetchCricketMatches();
+        }
+        var taskArr = [];
+        if (root.tasks) {
+          for (var key in root.tasks) {
+            if (root.tasks.hasOwnProperty(key) && root.tasks[key]) {
+              taskArr.push({
+                id: key,
+                text: root.tasks[key].text || "",
+                done: Boolean(root.tasks[key].done)
+              });
+            }
+          }
+        }
+        renderTasks(taskArr);
+
+        if (root.nowPlaying && typeof root.nowPlaying.homeWifi !== "undefined") {
+          applyHomeWifiUI(Boolean(root.nowPlaying.homeWifi));
+        }
+
+        var pList = [];
+        if (root.schoolPhotos) {
+          for (var pk in root.schoolPhotos) {
+            if (root.schoolPhotos.hasOwnProperty(pk) && root.schoolPhotos[pk] && root.schoolPhotos[pk].dataUrl) {
+              pList.push({ id: pk, dataUrl: root.schoolPhotos[pk].dataUrl });
+            }
+          }
+        }
+        photos = pList;
+        renderPhotoGallery();
+        showPhotoAtIndex(photoIndex);
+      });
+    }
+
+    if (FIREBASE_DB_URL) {
+      syncFromFirebase();
+      setInterval(syncFromFirebase, 4000);
+    } else {
+      setSyncStatus("SYNC: NO DB URL", false);
+    }
+  </script>
+</body>
+</html>
