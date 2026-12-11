@@ -19,7 +19,7 @@
     .badge { border: 2px solid #000000; padding: 2px 7px; font-size: 11px; font-weight: 800; text-transform: uppercase; display: inline-block; margin-left: 5px; margin-top: 2px; }
     .badge.active { background: #000000; color: #FFFFFF; }
     .tabs { float: right; margin-top: 6px; }
-    button { background: #FFFFFF; color: #000000; border: 2px solid #000000; padding: 8px 12px; font-size: 14px; font-weight: 800; cursor: pointer; text-transform: uppercase; margin-left: 4px; }
+    button { background: #FFFFFF; color: #000000; border: 2px solid #000000; padding: 8px 12px; font-size: 14px; font-weight: 800; cursor: pointer; text-transform: uppercase; margin-left: 4px; margin-top: 4px; }
     button.primary { background: #000000; color: #FFFFFF; }
     input[type="text"], input[type="file"] { border: 2px solid #000000; padding: 8px 10px; font-size: 14px; background: #FFFFFF; color: #000000; }
 
@@ -27,7 +27,7 @@
     .view.active { display: block; }
 
     .panel { border: 3px solid #000000; padding: 12px; background: #FFFFFF; margin-bottom: 12px; }
-    .panel-title { font-size: 17px; font-weight: 900; text-transform: uppercase; border-bottom: 2px solid #000000; padding-bottom: 6px; margin-bottom: 10px; }
+    .panel-title { font-size: 17px; font-weight: 900; text-transform: uppercase; border-bottom: 2px solid #000000; padding-bottom: 6px; margin-bottom: 10px; overflow: hidden; }
     .add-row { margin-bottom: 10px; }
     .add-row input[type="text"] { width: 68%; }
     ul { list-style: none; }
@@ -36,18 +36,32 @@
     .task-label.done { text-decoration: line-through; }
     .task-actions { float: right; }
     .mini-btn { padding: 4px 8px; font-size: 12px; }
-    .photo-preview-box { border: 2px solid #000000; margin-top: 8px; padding: 6px; text-align: center; }
-    .photo-preview-box img { max-width: 100%; max-height: 180px; }
 
-    .music-screen { background: #000000; color: #FFFFFF; border: 4px solid #000000; padding: 20px; min-height: 400px; }
-    .music-top { font-size: 13px; font-weight: 800; border-bottom: 2px solid #FFFFFF; padding-bottom: 8px; }
-    #lyricDisplay { font-size: 34px; font-weight: 900; line-height: 1.25; text-align: center; padding: 36px 10px; text-transform: uppercase; }
-    #waveBar { font-family: monospace; font-size: 15px; text-align: center; margin-bottom: 14px; }
-    .music-bottom { border-top: 2px solid #FFFFFF; padding-top: 10px; }
+    /* Photo Gallery Thumbnails */
+    .thumb-grid { margin-top: 8px; overflow: hidden; }
+    .thumb-item { display: inline-block; border: 2px solid #000000; padding: 4px; margin: 4px; cursor: pointer; background: #FFFFFF; vertical-align: top; }
+    .thumb-item.selected { border: 4px solid #000000; background: #EAEAEA; }
+    .thumb-item img { width: 120px; height: 90px; object-fit: cover; display: block; }
 
+    /* Sports Mode */
+    .sports-header { border: 3px solid #000000; padding: 10px 12px; margin-bottom: 12px; background: #000000; color: #FFFFFF; overflow: hidden; }
+    .match-card { border: 3px solid #000000; padding: 12px; margin-bottom: 12px; background: #FFFFFF; }
+    .match-title { font-size: 18px; font-weight: 900; text-transform: uppercase; border-bottom: 2px solid #000000; padding-bottom: 4px; margin-bottom: 6px; }
+    .match-status { font-size: 14px; font-weight: 800; background: #000000; color: #FFFFFF; display: inline-block; padding: 2px 6px; margin-bottom: 8px; }
+    .match-line { font-size: 15px; font-weight: 700; margin-bottom: 5px; line-height: 1.35; }
+    .match-sub { font-size: 13px; margin-bottom: 4px; line-height: 1.35; }
+
+    /* Study Mode */
     #stopwatch { font-size: 50px; font-weight: 900; margin: 14px 0; }
-    .school-screen { border: 3px solid #000000; background: #FFFFFF; text-align: center; padding: 8px; }
-    #schoolImg { max-width: 100%; max-height: 500px; }
+
+    /* School Mode Fullscreen Frame */
+    .school-screen { border: 4px solid #000000; background: #FFFFFF; text-align: center; padding: 6px; position: relative; }
+    #schoolImg { width: 100%; max-height: 76vh; object-fit: contain; display: block; margin: 0 auto; cursor: pointer; }
+    body.school-fs { padding: 0; }
+    body.school-fs .top-bar { display: none; }
+    body.school-fs #view-school { padding: 4px; }
+    body.school-fs #schoolImg { max-height: 86vh; }
+    .school-controls { border: 3px solid #000000; padding: 10px; margin-top: 8px; background: #FFFFFF; }
   </style>
 </head>
 <body>
@@ -66,12 +80,13 @@
     </div>
     <div class="tabs">
       <button id="tab-home" class="primary" onclick="switchMode('home')">Home</button>
-      <button id="tab-music" onclick="switchMode('music')">Music</button>
+      <button id="tab-sports" onclick="switchMode('sports')">Sports</button>
       <button id="tab-study" onclick="switchMode('study')">Study</button>
       <button id="tab-school" onclick="switchMode('school')">School</button>
     </div>
   </div>
 
+  <!-- HOME MODE -->
   <div id="view-home" class="view active">
     <div class="panel">
       <div class="panel-title">Tasks &amp; Reminders (<span id="taskCount">0 LEFT</span>)</div>
@@ -83,49 +98,39 @@
     </div>
 
     <div class="panel">
-      <div class="panel-title">Home Wi-Fi &amp; Phone Music</div>
+      <div class="panel-title">Home Wi-Fi &amp; Quick Shortcuts</div>
       <div class="add-row">
         <button class="primary" onclick="setHomeWifiStatus(true)">I'm on Home Wi-Fi</button>
         <button onclick="setHomeWifiStatus(false)">Mark Away</button>
-      </div>
-      <p style="font-size:15px; font-weight:800; margin-bottom:4px;">TRACK: <span id="homeTrack">NONE</span></p>
-      <p style="font-size:14px; margin-bottom:10px;">ARTIST: <span id="homeArtist">--</span></p>
-      <div class="add-row">
-        <input id="manualSongInput" type="text" placeholder="Song - Artist" onkeydown="if(event.keyCode===13) pushManualTrack()" />
-        <button onclick="pushManualTrack()">Update</button>
+        <button onclick="switchMode('sports')">Live Cricket Scores</button>
       </div>
     </div>
 
     <div class="panel">
-      <div class="panel-title">Screensaver / Photo Frame (Kindle E-Ink Optimized)</div>
+      <div class="panel-title">Screensaver / School Photos (Tap Any Picture to Open Fullscreen)</div>
       <div class="add-row">
         <input id="homePhotoInput" type="file" accept="image/*" onchange="handlePhotoUpload(event)" />
-        <button onclick="cyclePhoto()">Next Photo</button>
-        <button onclick="switchMode('school')">Open Full Frame</button>
+        <button onclick="switchMode('school')">Open School Frame</button>
       </div>
-      <div class="photo-preview-box">
-        <img id="homePhotoPreview" src="" alt="No photo synced yet" />
-      </div>
+      <div id="homeThumbGrid" class="thumb-grid"></div>
     </div>
   </div>
 
-  <div id="view-music" class="view">
-    <div class="music-screen">
-      <div class="music-top">
-        <span>MUSIC MODE (SLOW-FPS E-INK)</span> — <span id="musicHomeStatus">HOME WI-FI: AWAY</span>
-      </div>
-      <div id="lyricDisplay">WAITING FOR PHONE TRACK...</div>
-      <div id="waveBar">| . : | : . | . : | : . | . : | : . | . : | : . |</div>
-      <div class="music-bottom">
-        <strong id="musicTitle" style="font-size:18px;">NO TRACK</strong> — <span id="musicArtist" style="font-size:16px;">--</span>
-        <span style="float:right;">
-          <button style="background:#FFF; color:#000;" onclick="stepLyric(-1)">Prev Line</button>
-          <button style="background:#FFF; color:#000;" onclick="stepLyric(1)">Next Line</button>
-        </span>
-      </div>
+  <!-- SPORTS MODE (CRICKET SCORES & STATS) -->
+  <div id="view-sports" class="view">
+    <div class="sports-header">
+      <strong style="font-size:18px;">LIVE &amp; MAJOR CRICKET MATCHES</strong>
+      <span style="float:right;">
+        <button style="background:#FFF; color:#000; margin-top:0;" onclick="fetchCricketMatches()">Refresh Scores</button>
+      </span>
     </div>
+    <div id="sportsStatusBar" class="panel" style="font-weight:800; font-size:14px;">
+      TAP REFRESH OR OPEN SPORTS MODE TO FETCH LIVE CRICKET MATCHES...
+    </div>
+    <div id="cricketMatchList"></div>
   </div>
 
+  <!-- STUDY MODE -->
   <div id="view-study" class="view">
     <div class="panel">
       <div class="panel-title">Study Stopwatch <span class="badge active">PHONE DND: READY</span></div>
@@ -147,18 +152,32 @@
     </div>
   </div>
 
+  <!-- SCHOOL MODE (FULLSCREEN PHOTO FRAME + CONTROLS) -->
   <div id="view-school" class="view">
-    <div class="school-screen">
-      <img id="schoolImg" src="" alt="Upload a photo in Home mode to display here" />
+    <div class="school-screen" id="schoolFrameBox">
+      <img id="schoolImg" src="" alt="No picture selected. Use + Add Picture below." onclick="toggleSchoolFullscreen()" />
     </div>
-    <div class="panel" style="margin-top:10px;">
-      <button onclick="cyclePhoto()">Next Photo</button>
-      <button onclick="switchMode('home')">Back to Home</button>
+    <div class="school-controls">
+      <div style="margin-bottom:6px; font-size:13px; font-weight:800;">
+        PHOTO <span id="schoolPhotoCounter">0 OF 0</span> · <span id="shuffleStatusLabel">SHUFFLE: OFF (30 MIN)</span>
+      </div>
+      <div>
+        <button class="primary" onclick="document.getElementById('schoolPhotoInput').click()">+ Add Picture</button>
+        <input id="schoolPhotoInput" type="file" accept="image/*" style="display:none;" onchange="handlePhotoUpload(event)" />
+        <button onclick="deleteCurrentPhoto()">Delete Picture</button>
+        <button id="shuffleToggleBtn" onclick="togglePhotoShuffle()">Shuffle: OFF</button>
+        <button onclick="cyclePhoto()">Next Picture</button>
+        <button onclick="exitSchoolFullscreen()">Exit Fullscreen</button>
+      </div>
     </div>
   </div>
 
   <script>
     var FIREBASE_DB_URL = "https://jailbreak2-20558-default-rtdb.asia-southeast1.firebasedatabase.app";
+
+    // Optional: Free CricAPI / CricketData.org key if you want extended ball-by-ball/player scorecards
+    // Leave blank to use automatic free public feeds + RSS/JSON fallback
+    var CRICKET_API_KEY = "";
 
     var DAYS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
     var MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
@@ -167,7 +186,7 @@
       return n < 10 ? "0" + n : "" + n;
     }
 
-    // 1. Deterministic IST (UTC+05:30) Clock so Kindle clock/timezone drift never causes wrong time
+    // 1. Deterministic IST (UTC+05:30) Clock
     function tickClock() {
       var utcMs = new Date().getTime();
       var istMs = utcMs + (5 * 60 + 30) * 60 * 1000;
@@ -187,7 +206,7 @@
     tickClock();
     setInterval(tickClock, 1000);
 
-    // 2. XHR helper with cache-busting on GETs and clean JSON body handling
+    // 2. Kindle-Safe XHR Helper
     function withCacheBust(url) {
       var sep = url.indexOf("?") === -1 ? "?" : "&";
       return url + sep + "_cb=" + new Date().getTime();
@@ -208,18 +227,18 @@
               if (xhr.responseText) {
                 try { parsed = JSON.parse(xhr.responseText); } catch (e) {}
               }
-              if (callback) callback(null, parsed);
+              if (callback) callback(null, parsed, xhr.responseText);
             } else {
-              if (callback) callback(new Error("HTTP " + xhr.status), null);
+              if (callback) callback(new Error("HTTP " + xhr.status), null, xhr.responseText);
             }
           }
         };
         xhr.onerror = function () {
-          if (callback) callback(new Error("Network error"), null);
+          if (callback) callback(new Error("Network error"), null, "");
         };
         xhr.send(bodyObj !== null && bodyObj !== undefined ? JSON.stringify(bodyObj) : null);
       } catch (err) {
-        if (callback) callback(err, null);
+        if (callback) callback(err, null, "");
       }
     }
 
@@ -230,7 +249,7 @@
       el.className = isActive ? "badge active" : "badge";
     }
 
-    // 3. Weather + Internet Check (Ghatkopar / Mumbai)
+    // 3. Weather + Internet Check
     function loadWeatherAndNet() {
       var weatherEl = document.getElementById("weatherStr");
       var netBadge = document.getElementById("netBadge");
@@ -257,9 +276,14 @@
     loadWeatherAndNet();
     setInterval(loadWeatherAndNet, 300000);
 
-    // 4. Modes
+    // 4. Mode Switching
+    var currentMode = "home";
+
     function switchMode(mode) {
       applyModeUI(mode);
+      if (mode === "sports") {
+        fetchCricketMatches();
+      }
       if (FIREBASE_DB_URL) {
         httpRequest("PUT", FIREBASE_DB_URL + "/state/mode.json", mode, function (err) {
           if (err) setSyncStatus("SYNC: WRITE ERR", false);
@@ -269,12 +293,16 @@
     }
 
     function applyModeUI(mode) {
-      var views = ["home", "music", "study", "school"];
+      currentMode = mode;
+      var views = ["home", "sports", "study", "school"];
       for (var i = 0; i < views.length; i++) {
         var v = document.getElementById("view-" + views[i]);
         var t = document.getElementById("tab-" + views[i]);
         if (v) v.className = views[i] === mode ? "view active" : "view";
         if (t) t.className = views[i] === mode ? "primary" : "";
+      }
+      if (mode !== "school") {
+        document.body.className = "";
       }
     }
 
@@ -327,12 +355,8 @@
       input.value = "";
       if (FIREBASE_DB_URL) {
         httpRequest("POST", FIREBASE_DB_URL + "/tasks.json", { text: text, done: false, createdAt: new Date().getTime() }, function (err) {
-          if (err) {
-            setSyncStatus("SYNC: WRITE ERR", false);
-          } else {
-            setSyncStatus("SYNC: LIVE", true);
-            syncFromFirebase();
-          }
+          if (err) setSyncStatus("SYNC: WRITE ERR", false);
+          else { setSyncStatus("SYNC: LIVE", true); syncFromFirebase(); }
         });
       } else {
         localTasks.push({ id: "" + new Date().getTime(), text: text, done: false });
@@ -343,12 +367,8 @@
     function toggleTask(id, done) {
       if (FIREBASE_DB_URL) {
         httpRequest("PATCH", FIREBASE_DB_URL + "/tasks/" + id + ".json", { done: Boolean(done) }, function (err) {
-          if (err) {
-            setSyncStatus("SYNC: WRITE ERR", false);
-          } else {
-            setSyncStatus("SYNC: LIVE", true);
-            syncFromFirebase();
-          }
+          if (err) setSyncStatus("SYNC: WRITE ERR", false);
+          else { setSyncStatus("SYNC: LIVE", true); syncFromFirebase(); }
         });
       } else {
         for (var i = 0; i < localTasks.length; i++) {
@@ -361,12 +381,8 @@
     function deleteTask(id) {
       if (FIREBASE_DB_URL) {
         httpRequest("DELETE", FIREBASE_DB_URL + "/tasks/" + id + ".json", null, function (err) {
-          if (err) {
-            setSyncStatus("SYNC: WRITE ERR", false);
-          } else {
-            setSyncStatus("SYNC: LIVE", true);
-            syncFromFirebase();
-          }
+          if (err) setSyncStatus("SYNC: WRITE ERR", false);
+          else { setSyncStatus("SYNC: LIVE", true); syncFromFirebase(); }
         });
       } else {
         var next = [];
@@ -378,283 +394,31 @@
       }
     }
 
-    // 6. Now Playing & Lyrics
-    var currentNowPlaying = { homeWifi: false, title: "NONE", artist: "--" };
-    var lyricsLines = ["PLAY MUSIC ON YOUR PHONE", "CONNECT TO HOME WI-FI", "LYRICS SYNC AT SLOW E-INK FPS"];
-    var lyricIdx = 0;
-    var lastTrackKey = "";
-
+    // 6. Home Wi-Fi Status
     function setHomeWifiStatus(isHome) {
-      var next = {
-        title: currentNowPlaying.title || "NONE",
-        artist: currentNowPlaying.artist || "--",
-        homeWifi: Boolean(isHome),
-        updatedAt: new Date().getTime()
-      };
-      applyNowPlaying(next);
+      var payload = { homeWifi: Boolean(isHome), updatedAt: new Date().getTime() };
+      applyHomeWifiUI(payload.homeWifi);
       if (FIREBASE_DB_URL) {
-        httpRequest("PUT", FIREBASE_DB_URL + "/nowPlaying.json", next, function (err) {
+        httpRequest("PUT", FIREBASE_DB_URL + "/nowPlaying.json", payload, function (err) {
           if (err) setSyncStatus("SYNC: WRITE ERR", false);
           else setSyncStatus("SYNC: LIVE", true);
         });
       }
     }
 
-    function pushManualTrack() {
-      var raw = document.getElementById("manualSongInput").value.replace(/^\s+|\s+$/g, "");
-      if (!raw) return;
-      var parts = raw.split("-");
-      var title = (parts[0] || raw).replace(/^\s+|\s+$/g, "");
-      var artist = (parts[1] || "Phone Audio").replace(/^\s+|\s+$/g, "");
-      var next = { title: title, artist: artist, homeWifi: true, updatedAt: new Date().getTime() };
-      applyNowPlaying(next);
-      if (FIREBASE_DB_URL) {
-        httpRequest("PUT", FIREBASE_DB_URL + "/nowPlaying.json", next, function (err) {
-          if (err) setSyncStatus("SYNC: WRITE ERR", false);
-          else setSyncStatus("SYNC: LIVE", true);
-        });
-      }
-    }
-
-    function applyNowPlaying(val) {
-      if (!val) return;
-      currentNowPlaying = val;
-      var isHome = Boolean(val.homeWifi);
+    function applyHomeWifiUI(isHome) {
       var badge = document.getElementById("homeBadge");
+      if (!badge) return;
       badge.innerText = isHome ? "HOME WI-FI: CONNECTED" : "HOME WI-FI: AWAY";
       badge.className = isHome ? "badge active" : "badge";
-      document.getElementById("musicHomeStatus").innerText = isHome ? "HOME WI-FI: CONNECTED (HOME)" : "HOME WI-FI: AWAY";
-
-      if (val.title && val.title !== "NONE") {
-        var title = String(val.title);
-        var artist = String(val.artist || "--");
-        document.getElementById("homeTrack").innerText = title;
-        document.getElementById("homeArtist").innerText = artist;
-        document.getElementById("musicTitle").innerText = title.toUpperCase();
-        document.getElementById("musicArtist").innerText = artist.toUpperCase();
-        var key = title.toLowerCase() + "::" + artist.toLowerCase();
-        if (key !== lastTrackKey) {
-          lastTrackKey = key;
-          fetchLyrics(title, artist);
-        }
-      }
     }
 
-    function fetchLyrics(title, artist) {
-      var url = "https://lrclib.net/api/get?track_name=" + encodeURIComponent(title) + "&artist_name=" + encodeURIComponent(artist);
-      httpRequest("GET", url, null, function (err, data) {
-        if (!err && data && data.plainLyrics) {
-          var rawLines = data.plainLyrics.split("\n");
-          var clean = [];
-          for (var i = 0; i < rawLines.length; i++) {
-            var line = rawLines[i].replace(/^\s+|\s+$/g, "");
-            if (line) clean.push(line);
-          }
-          if (clean.length > 0) {
-            lyricsLines = clean;
-            lyricIdx = 0;
-            renderLyricFrame();
-            return;
-          }
-        }
-        lyricsLines = [title.toUpperCase(), artist.toUpperCase(), "HOME WI-FI ACTIVE · SLOW E-INK REFRESH"];
-        lyricIdx = 0;
-        renderLyricFrame();
-      });
-    }
+    // 7. SPORTS MODE — Live Major Cricket Matches & Stats
+    function fetchCricketMatches() {
+      var statusEl = document.getElementById("sportsStatusBar");
+      var listEl = document.getElementById("cricketMatchList");
+      if (statusEl) statusEl.innerText = "SEARCHING LIVE & MAJOR CRICKET MATCHES...";
 
-    function renderLyricFrame() {
-      document.getElementById("lyricDisplay").innerText = lyricsLines[lyricIdx % lyricsLines.length];
-      var bars = ["| . : | : . | . : | : . | . : | : . |", "  : | . : | : . | . : | : . | . : | :"];
-      document.getElementById("waveBar").innerText = bars[lyricIdx % bars.length];
-    }
-
-    function stepLyric(delta) {
-      lyricIdx = (lyricIdx + delta + lyricsLines.length) % lyricsLines.length;
-      renderLyricFrame();
-    }
-
-    setInterval(function () {
-      var mv = document.getElementById("view-music");
-      if (mv && mv.className.indexOf("active") !== -1) {
-        lyricIdx = (lyricIdx + 1) % lyricsLines.length;
-        renderLyricFrame();
-      }
-    }, 3500);
-
-    // 7. Study Stopwatch
-    var elapsedSec = 0;
-    var swTimer = null;
-
-    function renderStopwatch() {
-      var h = pad2(Math.floor(elapsedSec / 3600));
-      var m = pad2(Math.floor((elapsedSec % 3600) / 60));
-      var s = pad2(elapsedSec % 60);
-      document.getElementById("stopwatch").innerText = h + ":" + m + ":" + s;
-    }
-
-    function startStopwatch() {
-      if (!swTimer) {
-        swTimer = setInterval(function () {
-          elapsedSec++;
-          renderStopwatch();
-        }, 1000);
-      }
-    }
-
-    function pauseStopwatch() {
-      if (swTimer) {
-        clearInterval(swTimer);
-        swTimer = null;
-      }
-    }
-
-    function resetStopwatch() {
-      pauseStopwatch();
-      elapsedSec = 0;
-      renderStopwatch();
-    }
-
-    // 8. Kindle E-Ink Photo Compression (824x618 max, 4x4 ordered Bayer dither, grayscale JPEG q=0.58)
-    var photos = [];
-    var photoIndex = 0;
-    var BAYER_4X4 = [
-      [0,  8,  2, 10],
-      [12, 4, 14,  6],
-      [3, 11,  1,  9],
-      [15, 7, 13,  5]
-    ];
-
-    function handlePhotoUpload(event) {
-      var file = event.target.files && event.target.files[0];
-      if (!file) return;
-      var reader = new FileReader();
-      reader.onload = function (e) {
-        var img = new Image();
-        img.onload = function () {
-          var compactDataUrl = compressForKindleEInk(img, 824, 618, 0.58);
-          photos.push(compactDataUrl);
-          photoIndex = photos.length - 1;
-          showPhoto(compactDataUrl);
-          if (FIREBASE_DB_URL) {
-            httpRequest("POST", FIREBASE_DB_URL + "/schoolPhotos.json", { dataUrl: compactDataUrl, ts: new Date().getTime() }, function (err) {
-              if (err) setSyncStatus("SYNC: PHOTO ERR", false);
-              else setSyncStatus("SYNC: LIVE", true);
-            });
-          }
-        };
-        img.src = e.target.result;
-      };
-      reader.readAsDataURL(file);
-    }
-
-    function compressForKindleEInk(img, maxW, maxH, quality) {
-      var scale = Math.min(maxW / img.width, maxH / img.height);
-      if (scale > 1) scale = 1;
-      var w = Math.max(1, Math.round(img.width * scale));
-      var h = Math.max(1, Math.round(img.height * scale));
-
-      var c = document.createElement("canvas");
-      c.width = w;
-      c.height = h;
-      var ctx = c.getContext("2d");
-      ctx.fillStyle = "#FFFFFF";
-      ctx.fillRect(0, 0, w, h);
-      ctx.drawImage(img, 0, 0, w, h);
-
-      var frame = ctx.getImageData(0, 0, w, h);
-      var d = frame.data;
-      var contrast = 1.25;
-
-      for (var y = 0; y < h; y++) {
-        for (var x = 0; x < w; x++) {
-          var idx = (y * w + x) * 4;
-          var gray = 0.299 * d[idx] + 0.587 * d[idx + 1] + 0.114 * d[idx + 2];
-          gray = (gray - 128) * contrast + 128;
-          if (gray < 0) gray = 0;
-          if (gray > 255) gray = 255;
-
-          // Subtle ordered Bayer dither so E-Ink renders gradients cleanly without heavy loops
-          var threshold = ((BAYER_4X4[y & 3][x & 3] + 0.5) / 16) * 255;
-          var quantized = gray > threshold ? Math.min(255, gray + 18) : Math.max(0, gray - 18);
-
-          d[idx] = d[idx + 1] = d[idx + 2] = quantized;
-        }
-      }
-
-      ctx.putImageData(frame, 0, 0);
-      return c.toDataURL("image/jpeg", quality);
-    }
-
-    function cyclePhoto() {
-      if (photos.length === 0) return;
-      photoIndex = (photoIndex + 1) % photos.length;
-      showPhoto(photos[photoIndex]);
-    }
-
-    function showPhoto(dataUrl) {
-      var p1 = document.getElementById("homePhotoPreview");
-      var p2 = document.getElementById("schoolImg");
-      if (p1) p1.src = dataUrl;
-      if (p2) p2.src = dataUrl;
-    }
-
-    // 9. Firebase REST Sync Loop Across All Devices
-    function syncFromFirebase() {
-      if (!FIREBASE_DB_URL) {
-        setSyncStatus("SYNC: NO DB URL", false);
-        return;
-      }
-      httpRequest("GET", FIREBASE_DB_URL + "/.json", null, function (err, root) {
-        if (err) {
-          setSyncStatus("SYNC: DISCONNECTED", false);
-          return;
-        }
-        setSyncStatus("SYNC: LIVE", true);
-        if (!root) {
-          renderTasks([]);
-          return;
-        }
-        if (root.state && root.state.mode) {
-          applyModeUI(root.state.mode);
-        }
-        var taskArr = [];
-        if (root.tasks) {
-          for (var key in root.tasks) {
-            if (root.tasks.hasOwnProperty(key) && root.tasks[key]) {
-              taskArr.push({
-                id: key,
-                text: root.tasks[key].text || "",
-                done: Boolean(root.tasks[key].done)
-              });
-            }
-          }
-        }
-        renderTasks(taskArr);
-        if (root.nowPlaying) {
-          applyNowPlaying(root.nowPlaying);
-        }
-        if (root.schoolPhotos) {
-          var pList = [];
-          for (var pk in root.schoolPhotos) {
-            if (root.schoolPhotos.hasOwnProperty(pk) && root.schoolPhotos[pk] && root.schoolPhotos[pk].dataUrl) {
-              pList.push(root.schoolPhotos[pk].dataUrl);
-            }
-          }
-          if (pList.length > 0) {
-            photos = pList;
-            showPhoto(photos[photoIndex % photos.length]);
-          }
-        }
-      });
-    }
-
-    if (FIREBASE_DB_URL) {
-      syncFromFirebase();
-      setInterval(syncFromFirebase, 3000);
-    } else {
-      setSyncStatus("SYNC: NO DB URL", false);
-    }
-  </script>
-</body>
-</html>
+      if (CRICKET_API_KEY) {
+        var apiUrl = "https://api.cricapi.com/v1/currentMatches?apikey=" + encodeURIComponent(CRICKET_API_KEY) + "&offset=0";
+        http
